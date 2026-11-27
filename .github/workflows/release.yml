@@ -1,0 +1,105 @@
+name: Desktop release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+env:
+  ASSET_SUFFIX: macOS-x64.zip
+
+jobs:
+  build:
+    if: github.repository == 'Aban-gh/s3-desktop-mac-intel' && github.ref == 'refs/heads/main'
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - id: package
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - name: Package and check the application architecture
+        shell: bash
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          test "$(uname -m)" = x86_64
+          bash -n docs/aws-macos.sh
+          bash -n docs/install-aws-macos.sh
+          CSC_IDENTITY_AUTO_DISCOVERY=false npm run build:mac:intel
+          shopt -s nullglob
+          archives=(release/*.zip)
+          test "${#archives[@]}" -eq 1
+          extracted="$(mktemp -d)"
+          ditto -x -k "${archives[0]}" "$extracted"
+          test "$(lipo -archs "$extracted/S3 Desktop.app/Contents/MacOS/S3 Desktop")" = x86_64
+          mkdir release-assets
+          asset="S3-Desktop-$VERSION-$ASSET_SUFFIX"
+          cp "${archives[0]}" "release-assets/$asset"
+          (cd release-assets && shasum -a 256 "$asset" > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-release-assets
+          path: release-assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: desktop-release-assets
+          path: release-assets/
+      - name: Publish the versioned release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          asset="S3-Desktop-$VERSION-$ASSET_SUFFIX"
+          (cd release-assets && sha256sum --check SHA256SUMS)
+          test -s "release-assets/$asset"
+
+          if gh release view "$tag" --json isDraft --jq .isDraft > existing-release; then
+            if [[ "$(cat existing-release)" == false ]]; then
+              gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx "$asset"
+              gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx SHA256SUMS
+              exit 0
+            fi
+            gh release upload "$tag" "release-assets/$asset" release-assets/SHA256SUMS --clobber
+            gh release edit "$tag" --draft=false
+            exit 0
+          fi
+
+          gh release create "$tag" "release-assets/$asset" release-assets/SHA256SUMS \
+            --target "$GITHUB_SHA" --title "S3 Desktop $tag" --notes-file RELEASE-NOTES.md
