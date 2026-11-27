@@ -38,24 +38,43 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - run: npm ci
-      - name: Package and check the application architecture
+      - name: Build the native macOS application
+        shell: bash
+        run: |
+          if [[ "$(uname -m)" != x86_64 ]]; then
+            echo "::error::Expected a macOS x86_64 runner, found $(uname -m)"
+            exit 1
+          fi
+          bash -n docs/aws-macos.sh
+          bash -n docs/install-aws-macos.sh
+          if ! (npm exec -- vite build && CSC_IDENTITY_AUTO_DISCOVERY=false npm exec -- \
+            electron-builder --mac --dir --x64 --publish never) > "$RUNNER_TEMP/package.log" 2>&1; then
+            cat "$RUNNER_TEMP/package.log"
+            details="$(tail -c 1400 "$RUNNER_TEMP/package.log" | tr '\r\n' '  ' | sed 's/%/%25/g')"
+            echo "::error title=macOS build failed::$details"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/package.log"
+      - name: Verify the architecture and create a macOS ZIP
         shell: bash
         env:
           VERSION: ${{ steps.package.outputs.version }}
         run: |
-          test "$(uname -m)" = x86_64
-          bash -n docs/aws-macos.sh
-          bash -n docs/install-aws-macos.sh
-          CSC_IDENTITY_AUTO_DISCOVERY=false npm run build:mac:intel
-          shopt -s nullglob
-          archives=(release/*.zip)
-          test "${#archives[@]}" -eq 1
-          extracted="$(mktemp -d)"
-          ditto -x -k "${archives[0]}" "$extracted"
-          test "$(lipo -archs "$extracted/S3 Desktop.app/Contents/MacOS/S3 Desktop")" = x86_64
+          app="$(find release -type d -name 'S3 Desktop.app' -print -quit)"
+          if [[ -z "$app" ]]; then
+            echo '::error::Electron Builder did not produce S3 Desktop.app'
+            find release -maxdepth 3 -print
+            exit 1
+          fi
+          binary="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")"
+          actual="$(lipo -archs "$app/Contents/MacOS/$binary")"
+          if [[ "$actual" != x86_64 ]]; then
+            echo "::error::Expected x86_64 inside the app, found $actual"
+            exit 1
+          fi
           mkdir release-assets
           asset="S3-Desktop-$VERSION-$ASSET_SUFFIX"
-          cp "${archives[0]}" "release-assets/$asset"
+          ditto -c -k --keepParent --sequesterRsrc "$app" "release-assets/$asset"
           (cd release-assets && shasum -a 256 "$asset" > SHA256SUMS)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
