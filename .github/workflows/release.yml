@@ -55,7 +55,7 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/package.log"
-      - name: Verify the architecture and create a macOS ZIP
+      - name: Sign, archive, and verify the macOS app
         shell: bash
         env:
           VERSION: ${{ steps.package.outputs.version }}
@@ -72,9 +72,22 @@ jobs:
             echo "::error::Expected x86_64 inside the app, found $actual"
             exit 1
           fi
+          # Sign nested binaries and bundles before signing the outer application.
+          find "$app/Contents/Frameworks" -depth \( -type f -o \( -type d \( -name "*.app" -o -name "*.framework" \) \) \) -print0 \
+            > "$RUNNER_TEMP/native-code-paths"
+          while IFS= read -r -d '' component; do
+            if [[ -d "$component" ]] || [[ "$(file -b "$component")" == Mach-O* ]]; then
+              codesign --force --sign - --timestamp=none "$component"
+            fi
+          done < "$RUNNER_TEMP/native-code-paths"
+          codesign --force --sign - --timestamp=none "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
           mkdir release-assets
           asset="S3-Desktop-$VERSION-$ASSET_SUFFIX"
           ditto -c -k --keepParent --sequesterRsrc "$app" "release-assets/$asset"
+          extracted="$(mktemp -d)"
+          ditto -x -k "release-assets/$asset" "$extracted"
+          codesign --verify --deep --strict --verbose=2 "$extracted/S3 Desktop.app"
           (cd release-assets && shasum -a 256 "$asset" > SHA256SUMS)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

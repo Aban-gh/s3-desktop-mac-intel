@@ -1,6 +1,6 @@
 {
   "name": "s3-desktop",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "author": "GuiHui Wu (Aban-gh)",
   "license": "PolyForm-Noncommercial-1.0.0",
   "description": "Desktop browser for S3 and CloudFront",

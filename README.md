@@ -6,9 +6,9 @@
 
 ## 下载与使用
 
-从 Releases 下载 S3-Desktop-1.5.0-macOS-x64.zip。解压后将 S3 Desktop.app 拖入「应用程序」。确认你的 Mac 使用 Intel 处理器（x86_64）。如未安装 CLI，应用会打开 AWS 官方 macOS 安装包，装完点击「重新检测」。
+从 [最新版 Release](https://github.com/Aban-gh/s3-desktop-mac-intel/releases/latest) 下载对应的 macOS ZIP。解压后将 S3 Desktop.app 拖入「应用程序」。确认你的 Mac 使用 Intel 处理器（x86_64）。如未安装 CLI，应用会打开 AWS 官方 macOS 安装包，装完点击「重新检测」。
 
-发布包未做 Apple Developer ID 签名或公证。若信任发布来源并被 macOS 拦截，可参照 [Apple 的单应用打开说明](https://support.apple.com/zh-cn/102445)。
+从 v1.5.1 起，发布包采用临时签名（ad hoc）。Apple Developer ID 签名和公证尚未完成。若信任发布来源并被 macOS 拦截，可参照 [Apple 的单应用打开说明](https://support.apple.com/zh-cn/102445)。
 
 验证 AWS 凭证并输入桶名后即可进入资源页。勾选「记住凭证」会保存到 AWS 的标准凭证文件，并记住上次成功打开的桶。CloudFront 公钥 ID 和 PEM 只用于签名。
 

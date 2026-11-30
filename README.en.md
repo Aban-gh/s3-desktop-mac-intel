@@ -6,9 +6,9 @@ A desktop client for S3 that uses your local AWS CLI. Browse, drag in uploads, d
 
 ## Download and use
 
-Download S3-Desktop-1.5.0-macOS-x64.zip from Releases and move S3 Desktop.app into Applications. This build is for Intel (x86_64). If AWS CLI is missing, open the official macOS installer from the app, install it, then click Check again.
+Download the macOS ZIP from the [latest release](https://github.com/Aban-gh/s3-desktop-mac-intel/releases/latest) and move S3 Desktop.app into Applications. This build is for Intel (x86_64). If AWS CLI is missing, open the official macOS installer from the app, install it, then click Check again.
 
-The ZIP is not Developer ID signed or notarized. If macOS blocks an app you trust, see [Apple’s instructions for opening an individual app](https://support.apple.com/en-us/102445).
+Releases from v1.5.1 use ad hoc signing. Developer ID signing and Apple notarization are pending. If macOS blocks an app you trust, see [Apple’s instructions for opening an individual app](https://support.apple.com/en-us/102445).
 
 Verify your AWS credentials and enter a bucket name. Remembering credentials writes them to the standard AWS credentials file and remembers the last successfully opened bucket. The CloudFront public key ID and PEM are needed only for signing.
 
