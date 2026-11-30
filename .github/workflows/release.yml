@@ -76,9 +76,21 @@ jobs:
           find "$app/Contents/Frameworks" -depth \( -type f -o \( -type d \( -name "*.app" -o -name "*.framework" \) \) \) -print0 \
             > "$RUNNER_TEMP/native-code-paths"
           while IFS= read -r -d '' component; do
-            if [[ -d "$component" ]] || [[ "$(file -b "$component")" == Mach-O* ]]; then
-              codesign --force --sign - --timestamp=none "$component"
+            if [[ -f "$component" ]]; then
+              # codesign treats a bundle main executable as the containing bundle.
+              # Wait for its directory entry, which follows all children.
+              if [[ "$component" =~ /([^/]+)\.framework/Versions/[^/]+/([^/]+)$ ]] &&
+                [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]; then
+                continue
+              fi
+              if [[ "$component" =~ /([^/]+)\.app/Contents/MacOS/([^/]+)$ ]] &&
+                [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]; then
+                continue
+              fi
+              [[ "$(file -b "$component")" == Mach-O* ]] || continue
             fi
+            printf 'Signing %s\n' "$component"
+            codesign --force --sign - --timestamp=none "$component"
           done < "$RUNNER_TEMP/native-code-paths"
           codesign --force --sign - --timestamp=none "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
